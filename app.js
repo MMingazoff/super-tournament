@@ -7,6 +7,7 @@ const DEFAULT_LAPS = 8;     // кругов в гонке по умолчани�
 const DEFAULT_HOLES = 18;   // лунок в мини-гольфе по умолчанию
 const KART_BONUS = 1;       // бонус за самый быстрый круг гонки
 
+const STRIKE_BONUS = 1;     // бонус за каждый страйк в трюковом фрейме
 const TRICK_FRAMES = 3;     // сколько «трюковых» фреймов в боулинге
 const TRICKS = [            // трюки (одинаковые для всех в этом фрейме), без заступа за линию!
   'Нерабочей рукой',
@@ -33,6 +34,7 @@ const STAGES = [
       'Одна игра, 10 фреймов, считает автомат. Больше очков — выше место.',
       `Жребий выбирает ${TRICK_FRAMES} «трюковых» фрейма (со 2-го по 9-й). В каждом из них все бросают с одним и тем же трюком: левой рукой, из-за спины и так далее.`,
       'Трюк обязателен для обоих бросков фрейма. Заступать за линию нельзя.',
+      `Бонус: страйк в трюковом фрейме = +${STRIKE_BONUS} очко этапа (за каждый, не удваивается джокером).`,
       'Хорошо отыгранный трюк — повод поорать, а не подставка для споров.'
     ]},
   { id: 'golf', icon: '⛳', title: 'Мини-гольф', sub: 'Золотая лунка', mode: 'golf',
@@ -44,9 +46,10 @@ const STAGES = [
   { id: 'billiards', icon: '🎱', title: 'Бильярд', sub: '«Убийца» на американке', mode: 'elim',
     rules: [
       `Цель: остаться последним в игре. У каждого ${LIVES} жизни.`,
-      'Играем на американке одним битком, шары любые, лузы любые, заявлять ничего не нужно.',
+      'Играем всей компанией за одним столом по очереди, одним битком. Шары любые, лузы любые, заявлять ничего не нужно.',
       'На своём ходу нужно забить любой шар. Забил — всё хорошо, ход переходит следующему.',
       'Не забил или закатил биток в лузу — минус жизнь, ход переходит следующему.',
+      'Забил шар №8 — отними одну жизнь у любого соперника на свой выбор (на свои жизни не влияет).',
       'Когда шаров на столе не остаётся, расставляем заново.',
       'Жизни кончились — вылет. Остался один — победа. Порядок вылета определяет места.'
     ]}
@@ -122,7 +125,7 @@ function compute(id) {
   pids.forEach(p => {
     const r = res[p], j = st.jokers.includes(p);
     r.joker = j;
-    r.bonus = (def.mode === 'karting' && st.bonus === p) ? KART_BONUS : 0;
+    r.bonus = (def.mode === 'karting' && st.bonus === p) ? KART_BONUS : (def.mode === 'bowling' ? Math.max(0, Math.min(TRICK_FRAMES, Math.floor(num(st.extra[p]) || 0))) * STRIKE_BONUS : 0);
     r.pts = r.base * (j ? 2 : 1) + r.bonus;
   });
   return { complete: true, missing: [], res };
@@ -207,7 +210,7 @@ function stageHTML(id) {
     <div style="margin-top:10px"><b>⚡ Самый быстрый круг гонки (+${KART_BONUS})</b><select data-in="bonus" ${dis}><option value="">— никто / не считаем —</option>${S.players.map(p => `<option value="${p.id}" ${st.bonus === p.id ? 'selected' : ''}>${esc(nameOf(p.id))}</option>`).join('')}</select></div></div>`;
   } else if (d.mode === 'bowling') {
     h += `<div class="card"><h3>Трюковые фреймы</h3><button data-act="drawTricks" ${dis} style="width:100%">🎲 Бросить жребий трюков (до игры)</button>${st.tricks ? `<div style="margin-top:10px">${st.tricks.map(t => `<div class="prize"><b class="acc">Фрейм ${t.frame}</b>: ${esc(t.trick)}</div>`).join('')}</div>` : ''}</div>
-    <div class="card"><h3>${d.label}</h3>${S.players.map(p => `<div class="row" style="margin-bottom:8px"><b class="grow">${esc(nameOf(p.id))}</b><input class="num" inputmode="numeric" data-in="val" data-pid="${p.id}" value="${esc(st.vals[p.id] || '')}" ${dis}></div>`).join('')}</div>`;
+    <div class="card"><h3>${d.label}</h3><div class="mut" style="margin-bottom:8px">Очки за игру и страйки в трюковых фреймах (каждый даёт +${STRIKE_BONUS}).</div>${S.players.map(p => `<div class="row" style="margin-bottom:8px"><b class="grow">${esc(nameOf(p.id))}</b><input class="num" inputmode="numeric" placeholder="очки" data-in="val" data-pid="${p.id}" value="${esc(st.vals[p.id] || '')}" ${dis}><input class="num" inputmode="numeric" placeholder="страйки" data-in="extra" data-pid="${p.id}" value="${esc(st.extra[p.id] || '')}" ${dis}></div>`).join('')}</div>`;
   } else if (d.mode === 'golf') {
     h += `<div class="card"><h3>Золотая лунка</h3><div class="row" style="margin-bottom:8px"><span class="grow">Лунок на поле</span><input class="num" type="number" inputmode="numeric" min="3" max="36" data-in="holes" value="${st.holes}" ${dis}></div>
     <button data-act="drawGolden" ${dis} style="width:100%">🎲 Выбрать золотую лунку</button>${st.golden ? `<div style="margin-top:10px;font-size:22px;text-align:center" class="acc shake">Золотая лунка №${st.golden} ✨</div>` : ''}</div>
@@ -218,7 +221,7 @@ function stageHTML(id) {
     h += `<div class="card"><h3>Жизни</h3>${S.players.map(p => {
       const out = st.elim.includes(p.id), l = st.lives[p.id] == null ? LIVES : st.lives[p.id];
       const last = alive.length === 1 && alive[0].id === p.id;
-      return `<div class="row" style="margin-bottom:8px;${out ? 'opacity:.45' : ''}"><div class="grow"><b>${esc(nameOf(p.id))}</b> ${last ? '👑' : ''}</div><span class="lives">${'❤️'.repeat(Math.max(l, 0)) || '💀'}</span><button class="sm dng" data-act="miss" data-pid="${p.id}" ${out || locked || alive.length === 1 ? 'disabled' : ''}>Промах −1</button></div>`;
+      return `<div class="row" style="margin-bottom:8px;${out ? 'opacity:.45' : ''}"><div class="grow"><b>${esc(nameOf(p.id))}</b> ${last ? '👑' : ''}</div><span class="lives">${'❤️'.repeat(Math.max(l, 0)) || '💀'}</span><button class="sm dng" data-act="miss" data-pid="${p.id}" ${out || locked || alive.length === 1 ? 'disabled' : ''}>−1 жизнь</button></div>`;
     }).join('')}<button class="sm" data-act="undo" ${st.log.length && !locked ? '' : 'disabled'}>↩ Отменить последнее</button></div>`;
   }
   h += `<div id="preview"></div>`;
@@ -232,7 +235,7 @@ function updatePreview() {
   if (!c.complete) h = `<div class="card mut">Осталось заполнить: ${c.missing.map(esc).join(', ')}</div>`;
   else {
     const rows = S.players.map(p => ({ p, r: c.res[p.id] })).sort((a, b) => a.r.rank - b.r.rank);
-    h = `<div class="card"><h3>Итоги этапа</h3><table><tr><th>#</th><th>Игрок</th><th>Результат</th><th>Очки</th></tr>${rows.map(({ p, r }) => `<tr><td>${r.rank}</td><td>${esc(nameOf(p.id))} ${r.joker ? '🃏' : ''}${r.bonus ? ' ⚡' : ''}</td><td>${d.mode === 'elim' ? '' : fmt(r.value)}</td><td><b>${fmt(r.pts)}</b></td></tr>`).join('')}</table></div>`;
+    h = `<div class="card"><h3>Итоги этапа</h3><table><tr><th>#</th><th>Игрок</th><th>Результат</th><th>Очки</th></tr>${rows.map(({ p, r }) => `<tr><td>${r.rank}</td><td>${esc(nameOf(p.id))} ${r.joker ? '🃏' : ''}${r.bonus ? ' ⚡+' + r.bonus : ''}</td><td>${d.mode === 'elim' ? '' : fmt(r.value)}</td><td><b>${fmt(r.pts)}</b></td></tr>`).join('')}</table></div>`;
   }
   h += st.done ? `<button style="width:100%" data-act="reopen">✏️ Открыть для правки</button>` : `<button class="pri" style="width:100%" data-act="finish" ${c.complete ? '' : 'disabled'}>✅ Завершить этап</button>`;
   el.innerHTML = h;
