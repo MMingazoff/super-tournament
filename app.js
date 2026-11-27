@@ -10,8 +10,8 @@ const KART_BONUS = 1;       // бонус за самый быстрый кру�
 
 const LANE_CAP = 6;         // максимум игроков на одной боулинг-дорожке
 const TABLE_CAP = 4;        // максимум игроков за одним бильярдным столом
-const STRIKE_BONUS = 1;     // бонус за каждый страйк в трюковом фрейме
-const TRICK_FRAMES = 3;     // сколько «трюковых» фреймов в боулинге
+const TRICK_KING_BONUS = 1; // бонус «Король трюка» за каждый выигранный трюковый фрейм
+const TRICK_FRAMES = 5;     // сколько «трюковых» фреймов в боулинге
 const TRICKS = [            // трюки (одинаковые для всех в этом фрейме), без заступа за линию!
   'Нерабочей рукой',
   'Из-за спины: шар катим из-за спины',
@@ -34,10 +34,11 @@ const STAGES = [
   { id: 'bowling', icon: '🎳', title: 'Боулинг', sub: 'Трюковые фреймы', mode: 'bowling', dir: 'high', label: 'Очки за игру',
     rules: [
       'Одна игра, 10 фреймов, считает автомат. Больше очков — выше место.',
-      `Жребий выбирает ${TRICK_FRAMES} «трюковых» фрейма (со 2-го по 9-й). В каждом из них все бросают с одним и тем же трюком: нерабочей рукой, из-за спины, с корточек и так далее.`,
+      `Жребий выбирает ${TRICK_FRAMES} «трюковых» фрейма (с 1-го по 9-й, 10-й обычный). В каждом из них все бросают с одним и тем же трюком: нерабочей рукой, из-за спины, с корточек и так далее.`,
       'Трюк обязателен для обоих бросков фрейма. Заступать за линию нельзя.',
       `Если игроков больше ${LANE_CAP}, играем на двух соседних дорожках (жребий делит на группы). Фреймы и трюки одинаковые, результаты сравниваем вместе.`,
-      `Бонус: страйк в трюковом фрейме = +${STRIKE_BONUS} очко этапа (за каждый, не удваивается джокером).`,
+      `Бонус «Король трюка»: в каждом трюковом фрейме на своей дорожке выбираем, кто выбил больше всех кеглей (при равенстве оба). За каждый такой фрейм +${TRICK_KING_BONUS} очко этапа, джокер бонус не удваивает.`,
+      'Если времени мало (например, одна дорожка), договариваемся заранее играть 6–7 фреймов и сравниваем накопительный счёт на этом фрейме. Трюковые фреймы тогда берём только из сыгранных.',
       'Хорошо отыгранный трюк — повод поорать, а не подставка для споров.'
     ]},
   { id: 'golf', icon: '⛳', title: 'Мини-гольф', sub: 'Золотая лунка', mode: 'golf',
@@ -147,7 +148,7 @@ function compute(id) {
   pids.forEach(p => {
     const r = res[p], j = st.jokers.includes(p);
     r.joker = j;
-    r.bonus = (def.mode === 'karting' && st.bonus === p) ? KART_BONUS : (def.mode === 'bowling' ? Math.max(0, Math.min(TRICK_FRAMES, Math.floor(num(st.extra[p]) || 0))) * STRIKE_BONUS : 0);
+    r.bonus = (def.mode === 'karting' && st.bonus === p) ? KART_BONUS : (def.mode === 'bowling' ? Math.max(0, Math.min(TRICK_FRAMES, Math.floor(num(st.extra[p]) || 0))) * TRICK_KING_BONUS : 0);
     r.pts = r.base * (j ? 2 : 1) + r.bonus;
   });
   return { complete: true, missing: [], res };
@@ -233,7 +234,7 @@ function stageHTML(id) {
   } else if (d.mode === 'bowling') {
     if (S.players.length > LANE_CAP) h += `<div class="card"><h3>Дорожки</h3><div class="mut" style="margin-bottom:8px">На одной дорожке максимум ${LANE_CAP}. Играем на двух соседних, фреймы и трюки одинаковые.</div><button data-act="drawLanes" ${dis} style="width:100%">🎲 Разбить по дорожкам</button>${st.lanes ? st.lanes.map((g, i) => `<div class="prize"><b class="acc">Дорожка ${i + 1}</b>: ${g.map(nameOf).map(esc).join(', ')}</div>`).join('') : ''}</div>`;
     h += `<div class="card"><h3>Трюковые фреймы</h3><button data-act="drawTricks" ${dis} style="width:100%">🎲 Бросить жребий трюков (до игры)</button>${st.tricks ? `<div style="margin-top:10px">${st.tricks.map(t => `<div class="prize"><b class="acc">Фрейм ${t.frame}</b>: ${esc(t.trick)}</div>`).join('')}</div>` : ''}</div>
-    <div class="card"><h3>${d.label}</h3><div class="mut" style="margin-bottom:8px">Очки за игру и страйки в трюковых фреймах (каждый даёт +${STRIKE_BONUS}).</div>${S.players.map(p => `<div class="row" style="margin-bottom:8px"><b class="grow">${esc(nameOf(p.id))}</b><input class="num" inputmode="numeric" placeholder="очки" data-in="val" data-pid="${p.id}" value="${esc(st.vals[p.id] || '')}" ${dis}><input class="num" inputmode="numeric" placeholder="страйки" data-in="extra" data-pid="${p.id}" value="${esc(st.extra[p.id] || '')}" ${dis}></div>`).join('')}</div>`;
+    <div class="card"><h3>${d.label}</h3><div class="mut" style="margin-bottom:8px">Очки за игру и сколько трюковых фреймов человек выиграл на своей дорожке («король трюка», +${TRICK_KING_BONUS} за каждый).</div>${S.players.map(p => `<div class="row" style="margin-bottom:8px"><b class="grow">${esc(nameOf(p.id))}</b><input class="num" inputmode="numeric" placeholder="очки" data-in="val" data-pid="${p.id}" value="${esc(st.vals[p.id] || '')}" ${dis}><input class="num" inputmode="numeric" placeholder="король" data-in="extra" data-pid="${p.id}" value="${esc(st.extra[p.id] || '')}" ${dis}></div>`).join('')}</div>`;
   } else if (d.mode === 'golf') {
     if (S.players.length > GOLF_TEAM_CAP) h += `<div class="card"><h3>Группы на поле</h3><div class="mut" style="margin-bottom:8px">В группе до ${GOLF_TEAM_CAP} человек (так требует клуб), группы играют одновременно, зачёт личный.</div><button data-act="drawTeams" ${dis} style="width:100%">🎲 Разбить на группы</button>${st.groups ? st.groups.map((g, i) => `<div class="prize"><b class="acc">Группа ${i + 1}</b>: ${g.map(nameOf).map(esc).join(', ')}</div>`).join('') : ''}</div>`;
     h += `<div class="card"><h3>Золотая лунка</h3><div class="row" style="margin-bottom:8px"><span class="grow">Лунок на поле</span><input class="num" type="number" inputmode="numeric" min="3" max="36" data-in="holes" value="${st.holes}" ${dis}></div>
@@ -339,7 +340,7 @@ document.addEventListener('click', e => {
   else if (a === 'joker') { const i = st.jokers.indexOf(d.pid); i >= 0 ? st.jokers.splice(i, 1) : st.jokers.push(d.pid); }
   else if (a === 'drawLap') { st.draw = {}; S.players.forEach(p => st.draw[p.id] = rnd(2, Math.max(2, st.laps))); }
   else if (a === 'drawTricks') {
-    const frames = shuffle([2, 3, 4, 5, 6, 7, 8, 9]).slice(0, TRICK_FRAMES).sort((x, y) => x - y);
+    const frames = shuffle([1, 2, 3, 4, 5, 6, 7, 8, 9]).slice(0, TRICK_FRAMES).sort((x, y) => x - y);
     const tr = shuffle(TRICKS);
     st.tricks = frames.map((f, i) => ({ frame: f, trick: tr[i] }));
   }
