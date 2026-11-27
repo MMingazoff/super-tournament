@@ -43,8 +43,12 @@ const STAGES = [
     ]},
   { id: 'golf', icon: '⛳', title: 'Мини-гольф', sub: 'Золотая лунка', mode: 'golf',
     rules: [
-      'Считаем удары. Максимум 6 ударов на лунку, потом шар поднимаем.',
-      `На поле до ${GOLF_TEAM_CAP} человек в команде. Если игроков больше, жребий делит на команды, они идут по полю одновременно. Результаты сравниваем вместе, зачёт личный.`,
+      `Слово «команда» нужно только клубу: на поле до ${GOLF_TEAM_CAP} человек в группе, оплата за группу на час. Если игроков больше, жребий делит на группы, они идут по полю одновременно. Зачёт у каждого свой.`,
+      'Группа идёт по лункам вместе. На каждой лунке у каждого свой шар.',
+      'На старте лунки бьют по очереди (первым тот, кто лучше сыграл предыдущую). Дальше все бьют по кругу по одному удару, пока шар не в лунке.',
+      'Забил: записал число ударов и ждёшь остальных. К следующей лунке идём все вместе.',
+      'Максимум 6 ударов на лунку: не забил за 6 — поднимаем шар и пишем 6.',
+      'Счёт по лункам ведёт один человек в группе (заметки или бланк клуба).',
       'Перед игрой жребий выбирает «золотую лунку»: удары на ней считаются дважды.',
       'Меньше ударов — выше место.'
     ]},
@@ -230,7 +234,7 @@ function stageHTML(id) {
     h += `<div class="card"><h3>Трюковые фреймы</h3><button data-act="drawTricks" ${dis} style="width:100%">🎲 Бросить жребий трюков (до игры)</button>${st.tricks ? `<div style="margin-top:10px">${st.tricks.map(t => `<div class="prize"><b class="acc">Фрейм ${t.frame}</b>: ${esc(t.trick)}</div>`).join('')}</div>` : ''}</div>
     <div class="card"><h3>${d.label}</h3><div class="mut" style="margin-bottom:8px">Очки за игру и страйки в трюковых фреймах (каждый даёт +${STRIKE_BONUS}).</div>${S.players.map(p => `<div class="row" style="margin-bottom:8px"><b class="grow">${esc(nameOf(p.id))}</b><input class="num" inputmode="numeric" placeholder="очки" data-in="val" data-pid="${p.id}" value="${esc(st.vals[p.id] || '')}" ${dis}><input class="num" inputmode="numeric" placeholder="страйки" data-in="extra" data-pid="${p.id}" value="${esc(st.extra[p.id] || '')}" ${dis}></div>`).join('')}</div>`;
   } else if (d.mode === 'golf') {
-    if (S.players.length > GOLF_TEAM_CAP) h += `<div class="card"><h3>Команды на поле</h3><div class="mut" style="margin-bottom:8px">В команде до ${GOLF_TEAM_CAP} человек, играют одновременно, зачёт личный.</div><button data-act="drawTeams" ${dis} style="width:100%">🎲 Разбить на команды</button>${st.groups ? st.groups.map((g, i) => `<div class="prize"><b class="acc">Команда ${i + 1}</b>: ${g.map(nameOf).map(esc).join(', ')}</div>`).join('') : ''}</div>`;
+    if (S.players.length > GOLF_TEAM_CAP) h += `<div class="card"><h3>Группы на поле</h3><div class="mut" style="margin-bottom:8px">В группе до ${GOLF_TEAM_CAP} человек (так требует клуб), группы играют одновременно, зачёт личный.</div><button data-act="drawTeams" ${dis} style="width:100%">🎲 Разбить на группы</button>${st.groups ? st.groups.map((g, i) => `<div class="prize"><b class="acc">Группа ${i + 1}</b>: ${g.map(nameOf).map(esc).join(', ')}</div>`).join('') : ''}</div>`;
     h += `<div class="card"><h3>Золотая лунка</h3><div class="row" style="margin-bottom:8px"><span class="grow">Лунок на поле</span><input class="num" type="number" inputmode="numeric" min="3" max="36" data-in="holes" value="${st.holes}" ${dis}></div>
     <button data-act="drawGolden" ${dis} style="width:100%">🎲 Выбрать золотую лунку</button>${st.golden ? `<div style="margin-top:10px;font-size:22px;text-align:center" class="acc shake">Золотая лунка №${st.golden} ✨</div>` : ''}</div>
     <div class="card"><h3>Удары</h3><div class="mut" style="margin-bottom:8px">Всего ударов за игру и отдельно удары на золотой лунке (они посчитаются ещё раз).</div>
