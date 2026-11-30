@@ -70,7 +70,7 @@ const STAGES = [
       'Когда шаров на столе не осталось, ставим пирамиду заново. Разбивает следующий по очереди, разбой снова бесплатный.',
       'Жизни кончились — вылет. Остался один — победитель стола.',
       `Если столов несколько, победители столов играют финальную дуэль «Убийцы» (по ${FINAL_LIVES} жизни, считаются в приложении).`,
-      'Места: победитель финала, финалист, потом вторые места столов делят очки, дальше третьи и так далее.'
+      'Места: победитель финала, финалист, потом остальные по доле внутри стола (победитель стола 100%, последний 0%): так столы на 3 и на 4 человека в равных условиях. Равные доли делят очки.'
     ]}
 ];
 const BY_ID = Object.fromEntries(STAGES.map(s => [s.id, s]));
@@ -148,18 +148,25 @@ function compute(id) {
     const G = st.groups || [pids];
     if (pids.length > TABLE_CAP && !st.groups) missing.push('жребий столов');
     else {
-      let running = false; const winners = [], place = {};
+      let running = false; const winners = [], place = {}, share = {};
       G.forEach(g => {
         const out = st.elim.filter(p => g.includes(p));
         if (out.length < g.length - 1) { running = true; return; }
         const w = g.find(p => !st.elim.includes(p)); winners.push(w); place[w] = 1;
         out.forEach((p, i) => place[p] = g.length - i);
+        g.forEach(p => share[p] = Math.round((g.length - place[p]) / (g.length - 1) * 1e6) / 1e6);
       });
       let champ = null;
       if (!running && G.length > 1) { const fa = winners.filter(w => !st.elim.includes('F_' + w)); if (fa.length === 1) champ = fa[0]; }
       if (running) missing.push('игра ещё идёт');
       else if (G.length > 1 && !champ) missing.push('финальная дуэль ещё идёт');
-      else res = rankPoints(pids, p => (G.length > 1 && p === champ) ? 0 : place[p], 'low');
+      else {
+        // несколько столов: место внутри стола пересчитываем в долю (победитель стола 100%, последний 0%),
+        // чтобы стол на 3 и стол на 4 человека были в равных условиях
+        const val = p => G.length === 1 ? place[p] : (p === champ ? -2 : (place[p] === 1 ? -1 : 1 - share[p]));
+        res = rankPoints(pids, val, 'low');
+        pids.forEach(p => { res[p].note = G.length === 1 ? '' : (p === champ ? '🏆 финал' : (place[p] === 1 ? 'финалист' : Math.round(share[p] * 100) + '% за столом')); });
+      }
     }
   }
   if (!res) return { complete: false, missing, res: {} };
@@ -295,7 +302,7 @@ function updatePreview() {
   if (!c.complete) h = `<div class="card mut">Осталось заполнить: ${c.missing.map(esc).join(', ')}</div>`;
   else {
     const rows = S.players.map(p => ({ p, r: c.res[p.id] })).sort((a, b) => a.r.rank - b.r.rank);
-    h = `<div class="card"><h3>Итоги этапа</h3><table><tr><th>#</th><th>Игрок</th><th>Результат</th><th>Очки</th></tr>${rows.map(({ p, r }) => `<tr><td>${r.rank}</td><td>${esc(nameOf(p.id))} ${r.joker ? '🃏' : ''}${r.bonus ? ' ⚡+' + r.bonus : ''}</td><td>${d.mode === 'elim' ? '' : fmt(r.value)}</td><td><b>${fmt(r.pts)}</b></td></tr>`).join('')}</table></div>`;
+    h = `<div class="card"><h3>Итоги этапа</h3><table><tr><th>#</th><th>Игрок</th><th>Итог</th><th>Очки</th></tr>${rows.map(({ p, r }) => `<tr><td>${r.rank}</td><td>${esc(nameOf(p.id))} ${r.joker ? '🃏' : ''}${r.bonus ? ' ⚡+' + r.bonus : ''}</td><td>${d.mode === 'elim' ? (r.note || '') : fmt(r.value)}</td><td><b>${fmt(r.pts)}</b></td></tr>`).join('')}</table></div>`;
   }
   h += st.done ? `<button style="width:100%" data-act="reopen">✏️ Открыть для правки</button>` : `<button class="pri" style="width:100%" data-act="finish" ${c.complete ? '' : 'disabled'}>✅ Завершить этап</button>`;
   el.innerHTML = h;
