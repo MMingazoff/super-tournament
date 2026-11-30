@@ -60,7 +60,7 @@ const STAGES = [
   { id: 'billiards', icon: '🎱', title: 'Бильярд', sub: '«Убийца» на американке', mode: 'elim',
     rules: [
       `Цель: остаться последним в игре. У каждого по умолчанию ${LIVES} жизни. Перед игрой договариваемся, кому сколько (например, сильным игрокам меньше) и вносим в приложение.`,
-      `За стол садятся не больше ${TABLE_CAP} человек (правила клуба). Если игроков больше, жребий делит всех на столы (по 3–4 человека), столы играют одновременно. Сильных игроков (если отметили) жребий разводит по разным столам.`,
+      `За стол садятся не больше ${TABLE_CAP} человек (правила клуба). Если игроков больше, жребий делит всех на столы (по 3–4 человека), столы играют одновременно. Сильных игроков (если отметили) жребий разводит по разным столам. Если клуб разрешит, можно сыграть всем за одним столом (кнопка «Играть всем за одним столом»): тогда места определяет порядок вылета, финала нет.`,
       'Порядок ходов: по списку стола в приложении сверху вниз, потом по кругу. Первый в списке разбивает пирамиду.',
       `Разбой бесплатный: жизнь не снимается, что бы ни получилось. Забил шар на разбое — получаешь +1 жизнь. Потолка жизней нет. Если биток упал в лузу, следующий игрок ставит его куда хочет.`,
       'Обычный ход: нужно забить любой шар в любую лузу, заявлять ничего не надо. Забил один или несколько шаров — ход удачный, ход переходит следующему. Не забил ни одного — минус жизнь.',
@@ -101,7 +101,7 @@ function splitGroups(pids, cap) { const g = Math.ceil(pids.length / cap), out = 
 const rnd = (a, b) => a + Math.floor(Math.random() * (b - a + 1));
 
 function getSt(id) {
-  const base = { done: false, skipped: false, jokers: [], vals: {}, extra: {}, order: null, draw: null, laps: DEFAULT_LAPS, holes: DEFAULT_HOLES, golden: null, bonus: '', lives: {}, elim: [], log: [], tricks: null, groups: null, lanes: null, finalWinner: '', kings: {}, startLives: {}, bonusUsed: {}, strong: [] };
+  const base = { done: false, skipped: false, jokers: [], vals: {}, extra: {}, order: null, draw: null, laps: DEFAULT_LAPS, holes: DEFAULT_HOLES, golden: null, bonus: '', lives: {}, elim: [], log: [], tricks: null, groups: null, lanes: null, finalWinner: '', kings: {}, single: false, singleOrder: null, startLives: {}, bonusUsed: {}, strong: [] };
   const st = S.stages[id] || (S.stages[id] = {});
   for (const k in base) if (!(k in st)) st[k] = base[k];
   return st;
@@ -145,8 +145,8 @@ function compute(id) {
     if (!st.golden) missing.push('жребий золотой лунки');
     if (!missing.length) res = rankPoints(pids, p => num(st.vals[p]) + num(st.extra[p]), 'low');
   } else if (def.mode === 'elim') {
-    const G = st.groups || [pids];
-    if (pids.length > TABLE_CAP && !st.groups) missing.push('жребий столов');
+    const G = st.single ? [pids] : (st.groups || [pids]);
+    if (pids.length > TABLE_CAP && !st.groups && !st.single) missing.push('жребий столов (или «играем за одним столом»)');
     else {
       let running = false; const winners = [], place = {}, share = {};
       G.forEach(g => {
@@ -267,11 +267,17 @@ function stageHTML(id) {
     <div class="card"><h3>Удары</h3><div class="mut" style="margin-bottom:8px">Всего ударов за игру и отдельно удары на золотой лунке (они посчитаются ещё раз).</div>
     ${S.players.map(p => `<div class="row" style="margin-bottom:8px"><b class="grow">${esc(nameOf(p.id))}</b><input class="num" inputmode="numeric" placeholder="всего" data-in="val" data-pid="${p.id}" value="${esc(st.vals[p.id] || '')}" ${dis}><input class="num" inputmode="numeric" placeholder="золот." data-in="extra" data-pid="${p.id}" value="${esc(st.extra[p.id] || '')}" ${dis}></div>`).join('')}</div>`;
   } else if (d.mode === 'elim') {
-    const need = S.players.length > TABLE_CAP;
-    const G = st.groups || (need ? [] : [S.players.map(p => p.id)]);
+    const allIds = S.players.map(p => p.id);
+    const tooMany = S.players.length > TABLE_CAP;
+    const need = tooMany && !st.single;
+    const one = !need;
+    const ord = (st.singleOrder && st.singleOrder.length === allIds.length && allIds.every(x => st.singleOrder.includes(x))) ? st.singleOrder : allIds;
+    const G = one ? [ord] : (st.groups || []);
     const started = st.log.length > 0;
     h += `<div class="card"><h3>Жизни на старте</h3><div class="mut" style="margin-bottom:8px">По умолчанию ${LIVES} (в финале ${FINAL_LIVES}). Договоритесь, кому сколько, до начала игры.</div>${S.players.map(p => { const n = st.startLives[p.id] != null ? st.startLives[p.id] : LIVES; const off = locked || started; return `<div class="row" style="margin-bottom:6px"><b class="grow">${esc(nameOf(p.id))}</b><button class="sm" data-act="lifeminus" data-pid="${p.id}" ${off || n <= 1 ? 'disabled' : ''}>−</button><b style="width:28px;text-align:center">${n}</b><button class="sm" data-act="lifeplus" data-pid="${p.id}" ${off || n >= MAX_START_LIVES ? 'disabled' : ''}>＋</button></div>`; }).join('')}</div>`;
-    if (need) h += `<div class="card"><h3>Столы</h3><div class="mut" style="margin-bottom:8px">За стол не больше ${TABLE_CAP} человек. Отметьте сильных игроков (необязательно): жребий разведёт их по разным столам.</div><div class="chips" style="margin-bottom:10px">${S.players.map(p => `<span class="chip ${st.strong.includes(p.id) ? 'on' : ''}" ${locked ? '' : `data-act="strong" data-pid="${p.id}"`}>${esc(nameOf(p.id))}</span>`).join('')}</div><button data-act="drawGroups" ${dis} style="width:100%">🎲 Разбить по столам</button><div class="mut" style="margin-top:6px">Повторный жребий сбросит ход игры.</div></div>`;
+    if (tooMany && !st.single) h += `<div class="card"><h3>Столы</h3><div class="mut" style="margin-bottom:8px">За стол не больше ${TABLE_CAP} человек. Отметьте сильных игроков (необязательно): жребий разведёт их по разным столам.</div><div class="chips" style="margin-bottom:10px">${S.players.map(p => `<span class="chip ${st.strong.includes(p.id) ? 'on' : ''}" ${locked ? '' : `data-act="strong" data-pid="${p.id}"`}>${esc(nameOf(p.id))}</span>`).join('')}</div><button data-act="drawGroups" ${dis} style="width:100%">🎲 Разбить по столам</button><div class="mut" style="margin:6px 0 10px">Повторный жребий сбросит ход игры.</div><button class="sm" data-act="single" ${dis}>Играть всем за одним столом</button></div>`;
+    if (tooMany && st.single) h += `<div class="card"><h3>Один стол</h3><div class="mut" style="margin-bottom:8px">Все ${S.players.length} игроков за одним столом, места определяет порядок вылета, финала нет. Учтите, что по правилам клуба за стол максимум ${TABLE_CAP} человек.</div><button class="sm" data-act="single" ${dis}>Вернуться к разбивке по столам</button></div>`;
+    if (one && !locked && !started) h += `<button class="sm" data-act="shuffleOrder" style="margin-bottom:10px">🎲 Перемешать порядок игроков (первый разбивает)</button>`;
     const winners = [];
     const row = (key, out, last, idle) => { const l = livesOf(st, key); return `<div class="row" style="margin-bottom:10px;${out ? 'opacity:.45' : ''}"><div class="grow"><b>${esc(nameOf(key))}</b> ${last ? '👑' : ''}<div class="lives"><span>${l <= 0 ? '💀' : (l <= 8 ? '❤️'.repeat(l) : '❤️ × ' + l)}</span></div></div><button class="sm" data-act="bonus" data-pid="${key}" ${idle ? 'disabled' : ''}>🎯 +1</button><button class="sm dng" data-act="miss" data-pid="${key}" ${idle ? 'disabled' : ''}>−1</button></div>`; };
     G.forEach((g, gi) => {
@@ -391,6 +397,10 @@ document.addEventListener('click', e => {
   }
   else if (a === 'drawGolden') { st.golden = rnd(1, st.holes); }
   else if (a === 'lifeminus' || a === 'lifeplus') { const n = (st.startLives[d.pid] != null ? st.startLives[d.pid] : LIVES) + (a === 'lifeplus' ? 1 : -1); st.startLives[d.pid] = Math.max(1, Math.min(MAX_START_LIVES, n)); }
+  else if (a === 'single') {
+    if (!st.log.length || confirm('Ход игры сбросится. Продолжить?')) { st.single = !st.single; st.lives = {}; st.elim = []; st.log = []; st.finalWinner = ''; st.groups = null; if (st.single) st.singleOrder = shuffle(S.players.map(p => p.id)); }
+  }
+  else if (a === 'shuffleOrder') { st.singleOrder = shuffle(S.players.map(p => p.id)); }
   else if (a === 'strong') { const i = st.strong.indexOf(d.pid); i >= 0 ? st.strong.splice(i, 1) : st.strong.push(d.pid); }
   else if (a === 'miss') {
     const p = d.pid, l = livesOf(st, p) - 1; st.lives[p] = l; st.log.push({ t: 'miss', p, n: l });
