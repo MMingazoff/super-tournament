@@ -2,9 +2,9 @@
 'use strict';
 
 /* ===================== НАСТРОЙКИ (правьте тут) ===================== */
-const LIVES = 4;            // жизней в бильярдном «Убийце» по умолчанию (на месте можно изменить каждому)
-const FINAL_LIVES = 3;      // жизней в финальной дуэли победителей столов
-const MAX_LIVES = 4;        // потолок жизней за весь матч (бонус за разбой выше не поднимает)
+const LIVES = 6;            // жизней в бильярдном «Убийце» по умолчанию (на месте можно изменить каждому)
+const FINAL_LIVES = 4;      // жизней в финальной дуэли победителей столов
+const MAX_START_LIVES = 30; // верхняя граница для кнопки «＋» на старте (лимита жизней в игре нет)
 const DEFAULT_LAPS = 8;     // кругов в гонке по умолчанию
 const DEFAULT_HOLES = 11;   // лунок на поле мини-гольфа (по данным сайта клуба)
 const GOLF_TEAM_CAP = 4;    // максимум игроков в команде на поле (оплата за команду на час)
@@ -62,7 +62,7 @@ const STAGES = [
       `Цель: остаться последним в игре. У каждого по умолчанию ${LIVES} жизни. Перед игрой договариваемся, кому сколько (например, сильным игрокам меньше) и вносим в приложение.`,
       `За стол садятся не больше ${TABLE_CAP} человек (правила клуба). Если игроков больше, жребий делит всех на столы (по 3–4 человека), столы играют одновременно. Сильных игроков (если отметили) жребий разводит по разным столам.`,
       'Порядок ходов: по списку стола в приложении сверху вниз, потом по кругу. Первый в списке разбивает пирамиду.',
-      `Разбой бесплатный: жизнь не снимается, что бы ни получилось. Забил шар на разбое — получаешь +1 жизнь, но больше ${MAX_LIVES} жизней за матч быть не может. Если биток упал в лузу, следующий игрок ставит его куда хочет.`,
+      `Разбой бесплатный: жизнь не снимается, что бы ни получилось. Забил шар на разбое — получаешь +1 жизнь. Потолка жизней нет. Если биток упал в лузу, следующий игрок ставит его куда хочет.`,
       'Обычный ход: нужно забить любой шар в любую лузу, заявлять ничего не надо. Забил один или несколько шаров — ход удачный, ход переходит следующему. Не забил ни одного — минус жизнь.',
       'Биток упал в лузу — минус жизнь, даже если вместе с ним упали другие шары. Они остаются в лузе, но восьмёрка возвращается на стол на центр. Следующий игрок ставит биток куда хочет.',
       'Цветной шар вылетел со стола: сам по себе это не штраф. Шар не считается забитым, ставим его обратно на центр стола. Если на этом ходу забит другой шар — ход удачный, если нет — обычный промах (−1 жизнь). Вылетел биток — штраф: −1 жизнь, следующий ставит биток куда хочет.',
@@ -270,14 +270,14 @@ function stageHTML(id) {
     const need = S.players.length > TABLE_CAP;
     const G = st.groups || (need ? [] : [S.players.map(p => p.id)]);
     const started = st.log.length > 0;
-    h += `<div class="card"><h3>Жизни на старте</h3><div class="mut" style="margin-bottom:8px">По умолчанию ${LIVES}, максимум ${MAX_LIVES}. Договоритесь, кому сколько, до начала игры.</div>${S.players.map(p => { const n = st.startLives[p.id] != null ? st.startLives[p.id] : LIVES; const off = locked || started; return `<div class="row" style="margin-bottom:6px"><b class="grow">${esc(nameOf(p.id))}</b><button class="sm" data-act="lifeminus" data-pid="${p.id}" ${off || n <= 1 ? 'disabled' : ''}>−</button><b style="width:28px;text-align:center">${n}</b><button class="sm" data-act="lifeplus" data-pid="${p.id}" ${off || n >= MAX_LIVES ? 'disabled' : ''}>＋</button></div>`; }).join('')}</div>`;
+    h += `<div class="card"><h3>Жизни на старте</h3><div class="mut" style="margin-bottom:8px">По умолчанию ${LIVES} (в финале ${FINAL_LIVES}). Договоритесь, кому сколько, до начала игры.</div>${S.players.map(p => { const n = st.startLives[p.id] != null ? st.startLives[p.id] : LIVES; const off = locked || started; return `<div class="row" style="margin-bottom:6px"><b class="grow">${esc(nameOf(p.id))}</b><button class="sm" data-act="lifeminus" data-pid="${p.id}" ${off || n <= 1 ? 'disabled' : ''}>−</button><b style="width:28px;text-align:center">${n}</b><button class="sm" data-act="lifeplus" data-pid="${p.id}" ${off || n >= MAX_START_LIVES ? 'disabled' : ''}>＋</button></div>`; }).join('')}</div>`;
     if (need) h += `<div class="card"><h3>Столы</h3><div class="mut" style="margin-bottom:8px">За стол не больше ${TABLE_CAP} человек. Отметьте сильных игроков (необязательно): жребий разведёт их по разным столам.</div><div class="chips" style="margin-bottom:10px">${S.players.map(p => `<span class="chip ${st.strong.includes(p.id) ? 'on' : ''}" ${locked ? '' : `data-act="strong" data-pid="${p.id}"`}>${esc(nameOf(p.id))}</span>`).join('')}</div><button data-act="drawGroups" ${dis} style="width:100%">🎲 Разбить по столам</button><div class="mut" style="margin-top:6px">Повторный жребий сбросит ход игры.</div></div>`;
     const winners = [];
-    const row = (key, out, last, idle) => { const l = livesOf(st, key); return `<div class="row" style="margin-bottom:10px;${out ? 'opacity:.45' : ''}"><div class="grow"><b>${esc(nameOf(key))}</b> ${last ? '👑' : ''}<div class="lives"><span>${'❤️'.repeat(Math.max(l, 0)) || '💀'}</span></div></div><button class="sm" data-act="bonus" data-pid="${key}" ${idle || l >= MAX_LIVES ? 'disabled' : ''}>🎯 +1</button><button class="sm dng" data-act="miss" data-pid="${key}" ${idle ? 'disabled' : ''}>−1</button></div>`; };
+    const row = (key, out, last, idle) => { const l = livesOf(st, key); return `<div class="row" style="margin-bottom:10px;${out ? 'opacity:.45' : ''}"><div class="grow"><b>${esc(nameOf(key))}</b> ${last ? '👑' : ''}<div class="lives"><span>${l <= 0 ? '💀' : (l <= 8 ? '❤️'.repeat(l) : '❤️ × ' + l)}</span></div></div><button class="sm" data-act="bonus" data-pid="${key}" ${idle ? 'disabled' : ''}>🎯 +1</button><button class="sm dng" data-act="miss" data-pid="${key}" ${idle ? 'disabled' : ''}>−1</button></div>`; };
     G.forEach((g, gi) => {
       const alive = g.filter(p => !st.elim.includes(p));
       if (alive.length === 1) winners.push(alive[0]);
-      h += `<div class="card"><h3>${G.length > 1 ? 'Стол ' + (gi + 1) : 'Игра'} <span class="mut" style="font-weight:400">🎯 +1: забил на разбое (до ${MAX_LIVES} жизней) · −1: промах или штраф</span></h3>${g.map(pid => row(pid, st.elim.includes(pid), alive.length === 1 && alive[0] === pid, st.elim.includes(pid) || locked || alive.length === 1)).join('')}</div>`;
+      h += `<div class="card"><h3>${G.length > 1 ? 'Стол ' + (gi + 1) : 'Игра'} <span class="mut" style="font-weight:400">🎯 +1: забил на разбое · −1: промах или штраф</span></h3>${g.map(pid => row(pid, st.elim.includes(pid), alive.length === 1 && alive[0] === pid, st.elim.includes(pid) || locked || alive.length === 1)).join('')}</div>`;
     });
     if (G.length > 1 && winners.length === G.length) {
       const fa = winners.filter(w => !st.elim.includes('F_' + w));
@@ -390,13 +390,13 @@ document.addEventListener('click', e => {
     if (!st.log.length || confirm('Жизни и ход игры сбросятся. Продолжить?')) { st.groups = seededGroups(S.players.map(p => p.id), st.strong, TABLE_CAP); st.lives = {}; st.bonusUsed = {}; st.elim = []; st.log = []; st.finalWinner = ''; }
   }
   else if (a === 'drawGolden') { st.golden = rnd(1, st.holes); }
-  else if (a === 'lifeminus' || a === 'lifeplus') { const n = (st.startLives[d.pid] != null ? st.startLives[d.pid] : LIVES) + (a === 'lifeplus' ? 1 : -1); st.startLives[d.pid] = Math.max(1, Math.min(MAX_LIVES, n)); }
+  else if (a === 'lifeminus' || a === 'lifeplus') { const n = (st.startLives[d.pid] != null ? st.startLives[d.pid] : LIVES) + (a === 'lifeplus' ? 1 : -1); st.startLives[d.pid] = Math.max(1, Math.min(MAX_START_LIVES, n)); }
   else if (a === 'strong') { const i = st.strong.indexOf(d.pid); i >= 0 ? st.strong.splice(i, 1) : st.strong.push(d.pid); }
   else if (a === 'miss') {
     const p = d.pid, l = livesOf(st, p) - 1; st.lives[p] = l; st.log.push({ t: 'miss', p, n: l });
     if (l <= 0) st.elim.push(p);
   } else if (a === 'bonus') {
-    const p = d.pid; if (livesOf(st, p) < MAX_LIVES) { st.lives[p] = livesOf(st, p) + 1; st.log.push({ t: 'bonus', p, n: st.lives[p] }); }
+    const p = d.pid; { st.lives[p] = livesOf(st, p) + 1; st.log.push({ t: 'bonus', p, n: st.lives[p] }); }
   } else if (a === 'undo') {
     const e = st.log.pop();
     if (e) {
