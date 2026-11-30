@@ -69,6 +69,7 @@ const STAGES = [
       'Забил шар №8 (и биток не упал) — отними одну жизнь у любого соперника на свой выбор. На свои жизни это не влияет.',
       'Когда шаров на столе не осталось, ставим пирамиду заново. Разбивает следующий по очереди, разбой снова бесплатный.',
       'Жизни кончились — вылет. Остался один — победитель стола.',
+      'Если время вышло: доигрываем круг до конца (чтобы у всех было одинаковое число ходов) и завершаем досрочно кнопкой в приложении. Места по оставшимся жизням, равные жизни делят место.',
       `Если столов несколько, победители столов играют финальную дуэль «Убийцы» (по ${FINAL_LIVES} жизни, считаются в приложении).`,
       'Места: победитель финала, финалист, потом остальные по доле внутри стола (победитель стола 100%, последний 0%): так столы на 3 и на 4 человека в равных условиях. Равные доли делят очки.'
     ]}
@@ -101,7 +102,7 @@ function splitGroups(pids, cap) { const g = Math.ceil(pids.length / cap), out = 
 const rnd = (a, b) => a + Math.floor(Math.random() * (b - a + 1));
 
 function getSt(id) {
-  const base = { done: false, skipped: false, jokers: [], vals: {}, extra: {}, order: null, draw: null, laps: DEFAULT_LAPS, holes: DEFAULT_HOLES, golden: null, bonus: '', lives: {}, elim: [], log: [], tricks: null, groups: null, lanes: null, finalWinner: '', kings: {}, single: false, singleOrder: null, startLives: {}, bonusUsed: {}, strong: [] };
+  const base = { done: false, skipped: false, jokers: [], vals: {}, extra: {}, order: null, draw: null, laps: DEFAULT_LAPS, holes: DEFAULT_HOLES, golden: null, bonus: '', lives: {}, elim: [], log: [], tricks: null, groups: null, lanes: null, finalWinner: '', kings: {}, single: false, singleOrder: null, early: false, startLives: {}, bonusUsed: {}, strong: [] };
   const st = S.stages[id] || (S.stages[id] = {});
   for (const k in base) if (!(k in st)) st[k] = base[k];
   return st;
@@ -146,7 +147,12 @@ function compute(id) {
     if (!missing.length) res = rankPoints(pids, p => num(st.vals[p]) + num(st.extra[p]), 'low');
   } else if (def.mode === 'elim') {
     const G = st.single ? [pids] : (st.groups || [pids]);
-    if (pids.length > TABLE_CAP && !st.groups && !st.single) missing.push('жребий столов (или «играем за одним столом»)');
+    if (st.early && G.length === 1) {
+      // досрочно: живые по убыванию жизней (равные делят место), затем вылетевшие: кто вылетел позже, тот выше
+      const val = p => st.elim.includes(p) ? 1000 - st.elim.indexOf(p) : -livesOf(st, p);
+      res = rankPoints(pids, val, 'low');
+      pids.forEach(p => { res[p].note = st.elim.includes(p) ? '💀 вылетел' : livesOf(st, p) + ' ❤️'; });
+    } else if (pids.length > TABLE_CAP && !st.groups && !st.single) missing.push('жребий столов (или «играем за одним столом»)');
     else {
       let running = false; const winners = [], place = {}, share = {};
       G.forEach(g => {
@@ -193,7 +199,7 @@ function standings() {
   const list = S.players.map((p, i) => ({ id: p.id, name: pname(p, i), ...t[p.id] }));
   list.sort((a, b) => b.total - a.total || b.wins - a.wins);
   let rank = 1;
-  list.forEach((x, i) => { if (i > 0 && x.total === list[i - 1].total) x.rank = list[i - 1].rank; else x.rank = i + 1; });
+  list.forEach((x, i) => { if (i > 0 && x.total === list[i - 1].total && x.wins === list[i - 1].wins) x.rank = list[i - 1].rank; else x.rank = i + 1; });
   return list;
 }
 function jokerUsedElsewhere(pid, stageId) { return STAGES.some(d => d.id !== stageId && getSt(d.id).jokers.includes(pid)); }
@@ -283,12 +289,14 @@ function stageHTML(id) {
     G.forEach((g, gi) => {
       const alive = g.filter(p => !st.elim.includes(p));
       if (alive.length === 1) winners.push(alive[0]);
-      h += `<div class="card"><h3>${G.length > 1 ? 'Стол ' + (gi + 1) : 'Игра'} <span class="mut" style="font-weight:400">🎯 +1: забил на разбое · −1: промах или штраф</span></h3>${g.map(pid => row(pid, st.elim.includes(pid), alive.length === 1 && alive[0] === pid, st.elim.includes(pid) || locked || alive.length === 1)).join('')}</div>`;
+      h += `<div class="card"><h3>${G.length > 1 ? 'Стол ' + (gi + 1) : 'Игра'} <span class="mut" style="font-weight:400">🎯 +1: забил на разбое · −1: промах или штраф</span></h3>${g.map(pid => row(pid, st.elim.includes(pid), alive.length === 1 && alive[0] === pid, st.elim.includes(pid) || locked || st.early || alive.length === 1)).join('')}</div>`;
     });
     if (G.length > 1 && winners.length === G.length) {
       const fa = winners.filter(w => !st.elim.includes('F_' + w));
       h += `<div class="card"><h3>🏁 Финал победителей столов <span class="mut" style="font-weight:400">по ${FINAL_LIVES} жизни</span></h3>${winners.map(w => { const k = 'F_' + w; return row(k, st.elim.includes(k), fa.length === 1 && fa[0] === w, st.elim.includes(k) || locked || fa.length === 1); }).join('')}</div>`;
     }
+    if (G.length === 1 && st.early) h += `<div class="card"><h3>🏁 Завершено досрочно</h3><div class="mut" style="margin-bottom:8px">Места по оставшимся жизням: у кого больше, тот выше, равные жизни делят место, вылетевшие в конце (кто вылетел позже, тот выше).</div><button class="sm" data-act="resumeGame" ${locked ? 'disabled' : ''}>↩ Продолжить игру</button></div>`;
+    if (G.length === 1 && !st.early && st.log.length && !locked) h += `<button class="sm" data-act="earlyFinish" style="margin-bottom:10px">🏁 Завершить досрочно по оставшимся жизням</button>`;
     if (G.length) h += `<button class="sm" data-act="undo" ${st.log.length && !locked ? '' : 'disabled'} style="margin-bottom:12px">↩ Отменить последнее</button>`;
     if (st.log.length) h += `<div class="card"><details id="hist" ${S.histOpen ? 'open' : ''}><summary>📜 История (${st.log.length})</summary><div style="margin-top:8px">${st.log.map((e, i) => ({ e, i })).reverse().map(({ e, i }) => {
       if (typeof e === 'string') e = { t: 'miss', p: e };
@@ -317,7 +325,7 @@ function tableHTML() {
   const list = standings();
   const active = STAGES.filter(d => !getSt(d.id).skipped);
   const medal = r => ['🥇', '🥈', '🥉'][r - 1] || r;
-  const ties = list.some((x, i) => i > 0 && x.total === list[i - 1].total && x.rank <= 3);
+  const ties = list.some((x, i) => i > 0 && x.rank === list[i - 1].rank && x.rank <= 3);
   return `<h2>Таблица</h2><div class="card"><table><tr><th>#</th><th>Игрок</th>${active.map(d => `<th>${d.icon}</th>`).join('')}<th>Σ</th></tr>${list.map(x => `<tr><td>${medal(x.rank)}</td><td>${esc(x.name)}</td>${active.map(d => { const r = x.per[d.id]; return `<td>${r ? fmt(r.pts) + (r.joker ? '<span class="jk">🃏</span>' : '') : '·'}</td>`; }).join('')}<td class="tot">${fmt(x.total)}</td></tr>`).join('')}</table></div>
   ${ties ? '<div class="card">⚔️ Равенство очков на призовых местах. Нужна дуэль, подробности во вкладке «Финал».</div>' : ''}
   <div class="mut">При равенстве выше тот, у кого больше побед в этапах. 🃏 = джокер.</div>`;
@@ -398,11 +406,15 @@ document.addEventListener('click', e => {
   else if (a === 'drawGolden') { st.golden = rnd(1, st.holes); }
   else if (a === 'lifeminus' || a === 'lifeplus') { const n = (st.startLives[d.pid] != null ? st.startLives[d.pid] : LIVES) + (a === 'lifeplus' ? 1 : -1); st.startLives[d.pid] = Math.max(1, Math.min(MAX_START_LIVES, n)); }
   else if (a === 'single') {
-    if (!st.log.length || confirm('Ход игры сбросится. Продолжить?')) { st.single = !st.single; st.lives = {}; st.elim = []; st.log = []; st.finalWinner = ''; st.groups = null; if (st.single) st.singleOrder = shuffle(S.players.map(p => p.id)); }
+    if (!st.log.length || confirm('Ход игры сбросится. Продолжить?')) { st.single = !st.single; st.lives = {}; st.elim = []; st.log = []; st.finalWinner = ''; st.groups = null; if (st.single) st.singleOrder = shuffle(S.players.map(p => p.id)); st.early = false; }
   }
   else if (a === 'cancelGroups') {
     if (!st.log.length || confirm('Разбивка по столам и ход игры (жизни, история) сбросятся. Продолжить?')) { st.groups = null; st.lives = {}; st.elim = []; st.log = []; st.finalWinner = ''; }
   }
+  else if (a === 'earlyFinish') {
+    if (confirm('Завершить игру досрочно? Места определятся по оставшимся жизням (у кого больше, тот выше). Ходов должно быть сыграно целое число кругов.')) st.early = true;
+  }
+  else if (a === 'resumeGame') { st.early = false; }
   else if (a === 'shuffleOrder') { st.singleOrder = shuffle(S.players.map(p => p.id)); }
   else if (a === 'strong') { const i = st.strong.indexOf(d.pid); i >= 0 ? st.strong.splice(i, 1) : st.strong.push(d.pid); }
   else if (a === 'miss') {
