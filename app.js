@@ -233,7 +233,13 @@ function stageHTML(id) {
   let h = `<button class="sm" data-act="go" data-k="stages">← Этапы</button><h2 style="margin-top:12px">${d.icon} ${d.title}</h2>`;
   h += `<div class="card"><details><summary>📖 Правила этапа</summary><ul>${d.rules.map(r => `<li>${r}</li>`).join('')}</ul></details></div>`;
   if (st.skipped) return h + `<div class="card">Этап пропущен.</div><button data-act="skip" data-id="${id}">Вернуть этап</button>`;
-  h += `<div class="card"><div class="row"><h3 class="grow">Порядок хода</h3><button class="sm" data-act="order">🎲 Перемешать</button></div>${st.order ? `<ol style="margin:6px 0 0;padding-left:20px">${st.order.map(p => `<li>${esc(nameOf(p))}</li>`).join('')}</ol>` : '<div class="mut">Нажмите, чтобы случайно определить очередь.</div>'}</div>`;
+  if (d.mode === 'elim') {
+    const ord = st.order, grp = st.groups;
+    const list = ids => `<ol style="margin:6px 0 0;padding-left:20px">${ids.map(p => `<li>${esc(nameOf(p))}</li>`).join('')}</ol>`;
+    let body = '<div class="mut">Нажмите, чтобы случайно определить очередь. Первый разбивает.</div>';
+    if (ord) body = grp ? grp.map((g, i) => `<div style="margin-top:6px"><b>Стол ${i + 1}</b>${list(ord.filter(p => g.includes(p)))}</div>`).join('') : list(ord);
+    h += `<div class="card"><div class="row"><h3 class="grow">Порядок хода</h3><button class="sm" data-act="order">🎲 Перемешать</button></div>${body}</div>`;
+  }
   h += `<div class="card"><h3>🃏 Джокер на этом этапе (×2)</h3><div class="chips">${S.players.map(p => {
     const on = st.jokers.includes(p.id), dis = locked || (!on && jokerUsedElsewhere(p.id, id));
     return `<span class="chip ${on ? 'on' : ''} ${dis && !on ? 'dis' : ''}" ${dis ? '' : `data-act="joker" data-pid="${p.id}"`}>${esc(nameOf(p.id))}</span>`;
