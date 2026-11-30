@@ -49,3 +49,12 @@ details ul,details ol{margin:8px 0 0;padding-left:20px}details li{margin:4px 0}
 .shake{animation:pop .6s ease}
 @keyframes pop{0%{transform:scale(.6);opacity:0}70%{transform:scale(1.08)}100%{transform:scale(1);opacity:1}}
 .prize{padding:8px 0;border-bottom:1px solid #262d52}.prize:last-child{border:0}
+a{color:var(--acc)}
+.scroll{overflow-x:auto;-webkit-overflow-scrolling:touch}
+.scroll table{min-width:340px}
+.res h2{font-size:22px;margin:4px 0 2px}
+.res .sub{color:var(--mut);font-size:14px;margin-bottom:12px}
+.res td.l,.res th.l{text-align:left}
+.res .stagehead{display:flex;align-items:center;gap:10px}
+.res .stagehead .ic{font-size:26px}
+.res ul.f{margin:8px 0 0;padding-left:20px}.res ul.f li{margin:4px 0}

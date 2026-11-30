@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#0f1220">
+<title>Супер-турнир: результаты</title>
+<link rel="stylesheet" href="../style.css">
+</head>
+<body>
+<div id="app" class="res"></div>
+<script src="data.js"></script>
+<script>
+'use strict';
+const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const fmt = n => String(Number.isInteger(n) ? n : n.toFixed(1)).replace('.', ',');
+const ICONS = { karting: '🏎️', bowling: '🎳', golf: '⛳', billiards: '🎱' };
+const medal = r => ['🥇', '🥈', '🥉'][r - 1] || r;
+
+function tournamentHTML(t, idx) {
+  const cell = (cls, m, arr) => `<div class="${cls}"><div class="m">${m}</div>${arr.map(x => `<div class="n">${esc(x.name)}</div><div class="pts">${fmt(x.total)} оч.</div>`).join('')}</div>`;
+  const ordered = t.standings.slice(0, 3);
+  const pod = `<div class="pod">${cell('p2', '🥈', [ordered[1]])}${cell('p1', '🥇', [ordered[0]])}${cell('p3', '🥉', [ordered[2]])}</div>`;
+  const table = `<div class="card"><h3>Итоговая таблица</h3><div class="scroll"><table><tr><th>#</th><th class="l">Игрок</th>${t.stageOrder.map(s => `<th>${ICONS[s]}</th>`).join('')}<th>Σ</th></tr>${t.standings.map((x, i) => {
+    return `<tr><td>${x.rank <= 3 ? medal(i + 1) : x.rank}</td><td class="l">${esc(x.name)}</td>${x.s.map(c => `<td>${fmt(c[0])}${c[1] ? '<span class="jk">🃏</span>' : ''}</td>`).join('')}<td class="tot">${fmt(x.total)}</td></tr>`;
+  }).join('')}</table></div><div class="mut" style="margin-top:8px">🃏 = джокер (очки этапа ×2).</div>${t.tieNote ? `<div style="margin-top:8px">⚔️ ${esc(t.tieNote)}</div>` : ''}</div>`;
+  const facts = `<div class="card"><h3>Итоги вечера</h3>${t.facts.map(([a, b]) => `<div class="prize"><div>${esc(a)}</div><b class="acc">${esc(b)}</b></div>`).join('')}</div>`;
+  const stages = t.stages.map(s => `<div class="card"><details><summary><span style="font-size:20px">${s.icon}</span> ${esc(s.title)} <span class="mut" style="font-weight:400">· ${esc(s.sub)}</span></summary>
+    <ul class="f">${s.notes.map(n => `<li>${esc(n)}</li>`).join('')}</ul>
+    <div class="scroll" style="margin-top:10px"><table><tr>${s.head.map((h, i) => `<th class="${i === 0 ? 'l' : ''}">${esc(h)}</th>`).join('')}</tr>${s.rows.map(r => `<tr>${r.map((c, i) => `<td class="${i === 0 ? 'l' : ''}">${esc(c)}</td>`).join('')}</tr>`).join('')}</table></div></details></div>`).join('');
+  return `<section style="margin-bottom:28px"><h2>🏁 ${esc(t.title)}</h2><div class="sub">${esc(t.date)} · ${t.count} участников</div>${pod}${table}${facts}<h3 style="margin:16px 0 8px">Подробно по этапам</h3>${stages}</section>`;
+}
+const list = (window.TOURNAMENTS || []);
+document.getElementById('app').innerHTML = `<header><a href="../">← К приложению</a></header><main>${list.length ? list.map(tournamentHTML).join('') : '<div class="card">Пока нет результатов.</div>'}</main>`;
+</script>
+</body>
+</html>

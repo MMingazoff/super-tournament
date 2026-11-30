@@ -228,7 +228,8 @@ function setupHTML() {
   ${S.players.map((p, i) => `<div class="row" style="margin-bottom:8px"><input data-in="name" data-i="${i}" value="${esc(p.name)}" placeholder="Игрок ${i + 1}" maxlength="20"><button class="dng sm" data-act="delp" data-i="${i}">✕</button></div>`).join('')}
   <div class="row"><button data-act="addp" ${S.players.length >= 12 ? 'disabled' : ''}>＋ Добавить игрока</button></div></div>
   <button class="pri" style="width:100%;font-size:18px" data-act="start" ${S.players.length < 3 ? 'disabled' : ''}>Начать турнир 🚀</button>
-  <p class="mut">Минимум 3 игрока. Состав можно менять до старта.</p></main>`;
+  <p class="mut">Минимум 3 игрока. Состав можно менять до старта.</p>
+  <p><a href="results/">📊 Результаты прошлых турниров</a></p></main>`;
 }
 function stagesHTML() {
   const jk = S.players.map(p => `<span class="chip ${STAGES.some(d => getSt(d.id).jokers.includes(p.id)) ? 'dis' : ''}">🃏 ${esc(nameOf(p.id))}</span>`).join('');
