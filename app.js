@@ -39,7 +39,7 @@ const STAGES = [
       `Жребий выбирает ${TRICK_FRAMES} «трюковых» фрейма (с 1-го по 9-й, 10-й обычный). В каждом из них все бросают с одним и тем же трюком: нерабочей рукой, из-за спины, с корточек и так далее.`,
       'Трюк обязателен для обоих бросков фрейма. Заступать за линию нельзя.',
       `Если игроков больше ${LANE_CAP}, играем на двух соседних дорожках (жребий делит на группы). Фреймы и трюки одинаковые, результаты сравниваем вместе.`,
-      `Бонус «Король трюка»: в каждом трюковом фрейме на своей дорожке выбираем, кто выбил больше всех кеглей (при равенстве оба). За каждый такой фрейм +${TRICK_KING_BONUS} очко этапа, джокер бонус не удваивает.`,
+      `Бонус «Король трюка»: в каждом трюковом фрейме на своей дорожке выбираем, кто выбил больше всех кеглей (при равенстве оба). За каждый такой фрейм +${TRICK_KING_BONUS} очко этапа, джокер бонус не удваивает. Королей отмечаем прямо в приложении под каждым трюковым фреймом.`,
       'Если времени мало (например, одна дорожка), договариваемся заранее играть 6–7 фреймов и сравниваем накопительный счёт на этом фрейме. Трюковые фреймы тогда берём только из сыгранных.',
       'Хорошо отыгранный трюк — повод поорать, а не подставка для споров.'
     ]},
@@ -101,7 +101,7 @@ function splitGroups(pids, cap) { const g = Math.ceil(pids.length / cap), out = 
 const rnd = (a, b) => a + Math.floor(Math.random() * (b - a + 1));
 
 function getSt(id) {
-  const base = { done: false, skipped: false, jokers: [], vals: {}, extra: {}, order: null, draw: null, laps: DEFAULT_LAPS, holes: DEFAULT_HOLES, golden: null, bonus: '', lives: {}, elim: [], log: [], tricks: null, groups: null, lanes: null, finalWinner: '', startLives: {}, bonusUsed: {}, strong: [] };
+  const base = { done: false, skipped: false, jokers: [], vals: {}, extra: {}, order: null, draw: null, laps: DEFAULT_LAPS, holes: DEFAULT_HOLES, golden: null, bonus: '', lives: {}, elim: [], log: [], tricks: null, groups: null, lanes: null, finalWinner: '', kings: {}, startLives: {}, bonusUsed: {}, strong: [] };
   const st = S.stages[id] || (S.stages[id] = {});
   for (const k in base) if (!(k in st)) st[k] = base[k];
   return st;
@@ -166,7 +166,7 @@ function compute(id) {
   pids.forEach(p => {
     const r = res[p], j = st.jokers.includes(p);
     r.joker = j;
-    r.bonus = (def.mode === 'karting' && st.bonus === p) ? KART_BONUS : (def.mode === 'bowling' ? Math.max(0, Math.min(TRICK_FRAMES, Math.floor(num(st.extra[p]) || 0))) * TRICK_KING_BONUS : 0);
+    r.bonus = (def.mode === 'karting' && st.bonus === p) ? KART_BONUS : (def.mode === 'bowling' ? (st.tricks || []).reduce((n, t) => n + ((st.kings[t.frame] || []).includes(p) ? 1 : 0), 0) * TRICK_KING_BONUS : 0);
     r.pts = r.base * (j ? 2 : 1) + r.bonus;
   });
   return { complete: true, missing: [], res };
@@ -250,8 +250,9 @@ function stageHTML(id) {
     <div style="margin-top:10px"><b>⚡ Самый быстрый круг гонки (+${KART_BONUS})</b><select data-in="bonus" ${dis}><option value="">— никто / не считаем —</option>${S.players.map(p => `<option value="${p.id}" ${st.bonus === p.id ? 'selected' : ''}>${esc(nameOf(p.id))}</option>`).join('')}</select></div></div>`;
   } else if (d.mode === 'bowling') {
     if (S.players.length > LANE_CAP) h += `<div class="card"><h3>Дорожки</h3><div class="mut" style="margin-bottom:8px">На одной дорожке максимум ${LANE_CAP}. Играем на двух соседних, фреймы и трюки одинаковые.</div><button data-act="drawLanes" ${dis} style="width:100%">🎲 Разбить по дорожкам</button>${st.lanes ? st.lanes.map((g, i) => `<div class="prize"><b class="acc">Дорожка ${i + 1}</b>: ${g.map(nameOf).map(esc).join(', ')}</div>`).join('') : ''}</div>`;
-    h += `<div class="card"><h3>Трюковые фреймы</h3><button data-act="drawTricks" ${dis} style="width:100%">🎲 Бросить жребий трюков (до игры)</button>${st.tricks ? `<div style="margin-top:10px">${st.tricks.map(t => `<div class="prize"><b class="acc">Фрейм ${t.frame}</b>: ${esc(t.trick)}</div>`).join('')}</div>` : ''}</div>
-    <div class="card"><h3>${d.label}</h3><div class="mut" style="margin-bottom:8px">Очки за игру и сколько трюковых фреймов человек выиграл на своей дорожке («король трюка», +${TRICK_KING_BONUS} за каждый).</div>${S.players.map(p => `<div class="row" style="margin-bottom:8px"><b class="grow">${esc(nameOf(p.id))}</b><input class="num" inputmode="numeric" placeholder="очки" data-in="val" data-pid="${p.id}" value="${esc(st.vals[p.id] || '')}" ${dis}><input class="num" inputmode="numeric" placeholder="король" data-in="extra" data-pid="${p.id}" value="${esc(st.extra[p.id] || '')}" ${dis}></div>`).join('')}</div>`;
+    const kingLabel = fr => { const k = st.kings[fr] || []; return k.length ? k.map(nameOf).map(esc).join(', ') : 'не выбран'; };
+    h += `<div class="card"><h3>Трюковые фреймы</h3><button data-act="drawTricks" ${dis} style="width:100%">🎲 Бросить жребий трюков (до игры)</button>${st.tricks ? `<div style="margin-top:10px">${st.tricks.map(t => `<div class="prize"><b class="acc">Фрейм ${t.frame}</b>: ${esc(t.trick)}<details style="margin-top:6px"><summary>👑 Король трюка: <span data-kl="${t.frame}">${kingLabel(t.frame)}</span></summary><div style="margin-top:6px">${S.players.map(p => `<label class="row" style="padding:6px 0"><input type="checkbox" style="width:auto;height:22px;width:22px" data-in="king" data-frame="${t.frame}" data-pid="${p.id}" ${(st.kings[t.frame] || []).includes(p.id) ? 'checked' : ''} ${dis}> ${esc(nameOf(p.id))}</label>`).join('')}<div class="mut">Кто выбил больше всех кеглей на своей дорожке (при равенстве отметьте обоих).</div></div></details></div>`).join('')}</div>` : '<div class="mut" style="margin-top:8px">Сначала бросьте жребий, потом под каждым фреймом можно будет отмечать короля трюка.</div>'}</div>
+    <div class="card"><h3>${d.label}</h3><div class="mut" style="margin-bottom:8px">Очки за игру. Бонус «король трюка» (+${TRICK_KING_BONUS} за фрейм) считается по отметкам выше.</div>${S.players.map(p => `<div class="row" style="margin-bottom:8px"><b class="grow">${esc(nameOf(p.id))}</b><input class="num" inputmode="numeric" placeholder="очки" data-in="val" data-pid="${p.id}" value="${esc(st.vals[p.id] || '')}" ${dis}></div>`).join('')}</div>`;
   } else if (d.mode === 'golf') {
     if (S.players.length > GOLF_TEAM_CAP) h += `<div class="card"><h3>Группы на поле</h3><div class="mut" style="margin-bottom:8px">В группе до ${GOLF_TEAM_CAP} человек (так требует клуб), группы играют одновременно, зачёт личный.</div><button data-act="drawTeams" ${dis} style="width:100%">🎲 Разбить на группы</button>${st.groups ? st.groups.map((g, i) => `<div class="prize"><b class="acc">Группа ${i + 1}</b>: ${g.map(nameOf).map(esc).join(', ')}</div>`).join('') : ''}</div>`;
     h += `<div class="card"><h3>Золотая лунка</h3><div class="row" style="margin-bottom:8px"><span class="grow">Лунок на поле</span><input class="num" type="number" inputmode="numeric" min="3" max="36" data-in="holes" value="${st.holes}" ${dis}></div>
@@ -342,6 +343,12 @@ document.addEventListener('input', e => {
   const t = e.target, f = t.dataset && t.dataset.in; if (!f) return;
   if (f === 'name') { S.players[+t.dataset.i].name = t.value; save(); return; }
   const st = getSt(S.stage);
+  if (f === 'king') {
+    const fr = t.dataset.frame, list = st.kings[fr] || (st.kings[fr] = []), i = list.indexOf(t.dataset.pid);
+    if (t.checked && i < 0) list.push(t.dataset.pid); else if (!t.checked && i >= 0) list.splice(i, 1);
+    const el = document.querySelector(`[data-kl="${fr}"]`); if (el) el.innerHTML = list.length ? list.map(x => esc(nameOf(x))).join(', ') : 'не выбран';
+    save(); updatePreview(); return;
+  }
   if (f === 'val') st.vals[t.dataset.pid] = t.value;
   else if (f === 'extra') st.extra[t.dataset.pid] = t.value;
   else if (f === 'laps') st.laps = Math.max(3, Math.min(30, parseInt(t.value) || DEFAULT_LAPS));
@@ -368,7 +375,7 @@ document.addEventListener('click', e => {
   else if (a === 'drawTricks') {
     const frames = shuffle([1, 2, 3, 4, 5, 6, 7, 8, 9]).slice(0, TRICK_FRAMES).sort((x, y) => x - y);
     const tr = shuffle(TRICKS);
-    st.tricks = frames.map((f, i) => ({ frame: f, trick: tr[i] }));
+    st.tricks = frames.map((f, i) => ({ frame: f, trick: tr[i] })); st.kings = {};
   }
   else if (a === 'drawTeams') { st.groups = splitGroups(S.players.map(p => p.id), GOLF_TEAM_CAP); }
   else if (a === 'drawLanes') { st.lanes = splitGroups(S.players.map(p => p.id), LANE_CAP); }
