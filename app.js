@@ -356,7 +356,25 @@ function finalHTML() {
   let best = null; list.forEach(x => STAGES.forEach(d => { const r = x.per[d.id]; if (r && r.joker && (!best || r.base > best.g)) best = { x, g: r.base, d }; }));
   if (best) facts.push(['🃏 Самый выгодный джокер', `${best.x.name} (${best.d.title}, +${fmt(best.g)})`]);
   if (facts.length) h += `<div class="card"><h3>Итоги вечера</h3>${facts.map(([p, n]) => `<div class="prize"><div>${esc(p)}</div><b class="acc">${esc(n)}</b></div>`).join('')}</div>`;
+  h += `<div class="card"><h3>📋 Результаты для публикации</h3><div class="mut" style="margin-bottom:8px">Копирует все данные турнира (итоги, этапы, времена, жизни, историю) одним текстом. Вставьте его в чат, чтобы выложить результаты на сайт.</div><button class="pri" data-act="export" style="width:100%">Скопировать результаты</button>${exportMsg ? `<div class="ok" style="margin-top:8px">${exportMsg}</div>` : ''}${exportText ? `<textarea readonly id="exp" rows="8" style="width:100%;margin-top:8px;font-size:12px;background:var(--bg);color:var(--tx);border:1px solid #333b66;border-radius:10px;padding:8px">${esc(exportText)}</textarea>` : ''}</div>`;
   return h;
+}
+
+/* ===================== Экспорт ===================== */
+let exportText = '', exportMsg = '';
+function buildExport() {
+  const idName = {}; S.players.forEach(p => idName[p.id] = nameOf(p.id));
+  const stand = standings();
+  const out = { app: 'super-tournament', exportedAt: new Date().toISOString(), players: idName,
+    standings: stand.map(x => ({ rank: x.rank, name: x.name, total: x.total, wins: x.wins, perStage: Object.fromEntries(Object.entries(x.per).map(([k, r]) => [k, { rank: r.rank, base: r.base, pts: r.pts, joker: r.joker, bonus: r.bonus, value: r.value, note: r.note || '' }])) })),
+    stages: {} };
+  STAGES.forEach(d => {
+    const st = getSt(d.id), c = compute(d.id);
+    out.stages[d.id] = { title: d.title, done: st.done, skipped: st.skipped, jokers: st.jokers.map(p => idName[p]),
+      results: c.complete ? S.players.map(p => ({ name: idName[p.id], rank: c.res[p.id].rank, pts: c.res[p.id].pts, joker: c.res[p.id].joker, bonus: c.res[p.id].bonus, value: c.res[p.id].value, note: c.res[p.id].note || '' })) : null,
+      raw: JSON.parse(JSON.stringify(st)) };
+  });
+  return JSON.stringify(out, null, 1);
 }
 
 /* ===================== События ===================== */
@@ -410,6 +428,11 @@ document.addEventListener('click', e => {
   }
   else if (a === 'cancelGroups') {
     if (!st.log.length || confirm('Разбивка по столам и ход игры (жизни, история) сбросятся. Продолжить?')) { st.groups = null; st.lives = {}; st.elim = []; st.log = []; st.finalWinner = ''; }
+  }
+  else if (a === 'export') {
+    exportText = buildExport(); exportMsg = '';
+    try { navigator.clipboard.writeText(exportText).then(() => { exportMsg = 'Скопировано ✅ Вставьте в чат.'; render(); }, () => { exportMsg = 'Не удалось скопировать автоматически, выделите текст ниже и скопируйте вручную.'; render(); }); }
+    catch (e) { exportMsg = 'Выделите текст ниже и скопируйте вручную.'; }
   }
   else if (a === 'earlyFinish') {
     if (confirm('Завершить игру досрочно? Места определятся по оставшимся жизням (у кого больше, тот выше). Ходов должно быть сыграно целое число кругов.')) st.early = true;
