@@ -273,6 +273,12 @@ function stageHTML(id) {
         return `<div class="row" style="margin-bottom:10px;${out ? 'opacity:.45' : ''}"><div class="grow"><b>${esc(nameOf(pid))}</b> ${last ? '👑' : ''}<div class="lives"><span>${'❤️'.repeat(Math.max(l, 0)) || '💀'}</span></div></div><button class="sm" data-act="bonus" data-pid="${pid}" ${idle || l >= MAX_LIVES ? 'disabled' : ''}>🎯 +1</button><button class="sm dng" data-act="miss" data-pid="${pid}" ${idle ? 'disabled' : ''}>−1</button></div>`;
       }).join('')}</div>`;
     });
+    if (st.log.length) h += `<div class="card"><h3>📜 История</h3>${st.log.map((e, i) => ({ e, i })).reverse().map(({ e, i }) => {
+      if (typeof e === 'string') e = { t: 'miss', p: e };
+      const n = e.n == null ? '' : e.n;
+      const txt = e.t === 'bonus' ? `<span class="ok">+1 ❤️</span> ${esc(nameOf(e.p))} (разбой)${n !== '' ? ' → стало ' + n : ''}` : `<span style="color:var(--bad)">−1 ❤️</span> ${esc(nameOf(e.p))}${n !== '' ? ' → осталось ' + Math.max(n, 0) : ''}${n !== '' && n <= 0 ? ' 💀 вылетает' : ''}`;
+      return `<div class="prize"><span class="mut">${i + 1}.</span> ${txt}</div>`;
+    }).join('')}</div>`;
     if (G.length) h += `<button class="sm" data-act="undo" ${st.log.length && !locked ? '' : 'disabled'} style="margin-bottom:12px">↩ Отменить последнее</button>`;
     if (G.length > 1 && winners.length === G.length) h += `<div class="card"><h3>🏁 Финал победителей столов</h3><div class="mut" style="margin-bottom:8px">Победители играют дуэль «Убийцы». Кто победил?</div><select data-in="final" ${dis}><option value="">— выберите —</option>${winners.map(w => `<option value="${w}" ${st.finalWinner === w ? 'selected' : ''}>${esc(nameOf(w))}</option>`).join('')}</select></div>`;
   }
@@ -371,10 +377,10 @@ document.addEventListener('click', e => {
   else if (a === 'lifeminus' || a === 'lifeplus') { const n = (st.startLives[d.pid] != null ? st.startLives[d.pid] : LIVES) + (a === 'lifeplus' ? 1 : -1); st.startLives[d.pid] = Math.max(1, Math.min(MAX_LIVES, n)); }
   else if (a === 'strong') { const i = st.strong.indexOf(d.pid); i >= 0 ? st.strong.splice(i, 1) : st.strong.push(d.pid); }
   else if (a === 'miss') {
-    const p = d.pid, l = livesOf(st, p) - 1; st.lives[p] = l; st.log.push({ t: 'miss', p });
+    const p = d.pid, l = livesOf(st, p) - 1; st.lives[p] = l; st.log.push({ t: 'miss', p, n: l });
     if (l <= 0) st.elim.push(p);
   } else if (a === 'bonus') {
-    const p = d.pid; if (livesOf(st, p) < MAX_LIVES) { st.lives[p] = livesOf(st, p) + 1; st.log.push({ t: 'bonus', p }); }
+    const p = d.pid; if (livesOf(st, p) < MAX_LIVES) { st.lives[p] = livesOf(st, p) + 1; st.log.push({ t: 'bonus', p, n: st.lives[p] }); }
   } else if (a === 'undo') {
     const e = st.log.pop();
     if (e) {
